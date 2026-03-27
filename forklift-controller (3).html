@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LEGO SPIKE Forklift Controller</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap');
+  :root {
+    --yellow: #FFD700; --orange: #FF6B00; --dark: #0a0c10;
+    --panel: #111520; --border: #2a3040; --glow: #FFD70066;
+    --red: #ff3c3c; --green: #00ff88;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--dark); font-family: 'Share Tech Mono', monospace;
+    color: var(--yellow); min-height:100vh; display:flex;
+    flex-direction:column; align-items:center; justify-content:center; overflow:hidden;
+  }
+  body::before {
+    content:''; position:fixed; inset:0;
+    background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,215,0,0.015) 2px,rgba(255,215,0,0.015) 4px);
+    pointer-events:none; z-index:10;
+  }
+  h1 { font-family:'Orbitron',sans-serif; font-size:1.3rem; letter-spacing:0.25em; color:var(--yellow); text-shadow:0 0 20px var(--glow); margin-bottom:4px; text-transform:uppercase; }
+  .subtitle { font-size:0.65rem; color:#556; letter-spacing:0.3em; margin-bottom:16px; }
+
+  /* Connect button */
+  #connect-btn {
+    font-family:'Orbitron',sans-serif; font-size:0.7rem; letter-spacing:0.2em;
+    padding:10px 24px; background:#0a1a0a; border:1.5px solid var(--green);
+    color:var(--green); border-radius:8px; cursor:pointer; margin-bottom:20px;
+    text-transform:uppercase; transition:all 0.2s;
+    box-shadow: 0 0 12px rgba(0,255,136,0.2);
+  }
+  #connect-btn:hover { background:rgba(0,255,136,0.1); box-shadow:0 0 20px rgba(0,255,136,0.4); }
+  #connect-btn.connected { border-color:var(--yellow); color:var(--yellow); box-shadow:0 0 12px var(--glow); }
+  #connect-btn.error { border-color:var(--red); color:var(--red); }
+
+  .container { display:grid; grid-template-columns:200px 1fr 200px; gap:16px; align-items:start; }
+
+  .robot-display {
+    grid-column:2; background:var(--panel); border:1px solid var(--border);
+    border-radius:12px; padding:20px; display:flex; flex-direction:column;
+    align-items:center; gap:12px;
+    box-shadow: inset 0 0 40px rgba(255,215,0,0.03), 0 0 30px rgba(0,0,0,0.5);
+  }
+  .forklift-svg { width:160px; height:160px; transition:transform 0.15s ease; }
+  #fork-group { transition:transform 0.2s ease; }
+  .forklift-svg.moving-forward { animation:driveForward 0.4s ease infinite alternate; }
+  .forklift-svg.moving-back    { animation:driveBack 0.4s ease infinite alternate; }
+  .forklift-svg.turning-left   { transform:rotate(-12deg); }
+  .forklift-svg.turning-right  { transform:rotate(12deg); }
+  @keyframes driveForward { from{transform:translateY(0)} to{transform:translateY(-4px)} }
+  @keyframes driveBack    { from{transform:translateY(0)} to{transform:translateY(4px)} }
+
+  .status-bar {
+    font-size:0.65rem; color:var(--green); letter-spacing:0.15em;
+    padding:6px 14px; border:1px solid #1a2a1a; border-radius:4px;
+    background:rgba(0,255,136,0.05); min-width:220px; text-align:center;
+    transition:color 0.2s,border-color 0.2s;
+  }
+  .panel {
+    background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:16px; display:flex; flex-direction:column; align-items:center; gap:10px;
+    box-shadow:inset 0 0 30px rgba(0,0,0,0.3);
+  }
+  .panel-label { font-size:0.6rem; letter-spacing:0.2em; color:#445; text-transform:uppercase; }
+  .dpad { display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(3,48px); gap:4px; }
+  .key-btn {
+    background:#16202e; border:1.5px solid #2a3a50; border-radius:8px;
+    color:var(--yellow); font-family:'Share Tech Mono',monospace; font-size:1.1rem;
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:2px; transition:all 0.08s ease; user-select:none;
+    box-shadow:0 4px 0 #0a1018,inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .key-btn span.label { font-size:0.5rem; color:#445; letter-spacing:0.1em; }
+  .key-btn span.hint  { font-size:0.45rem; color:#334; }
+  .key-btn.active {
+    background:#FFD700; color:#000; border-color:var(--yellow);
+    box-shadow:0 0 16px var(--glow),0 2px 0 #8a7000; transform:translateY(2px);
+  }
+  .key-btn.active .label,.key-btn.active .hint { color:#555; }
+  .key-empty { visibility:hidden; }
+  .fork-controls { display:flex; flex-direction:column; gap:4px; align-items:center; }
+  .gauge-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; }
+  .gauge-bar { width:100%; height:8px; background:#0a1018; border-radius:4px; border:1px solid var(--border); overflow:hidden; }
+  .gauge-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--orange),var(--yellow)); border-radius:4px; transition:width 0.15s ease; box-shadow:0 0 8px var(--glow); }
+  .gauge-label { font-size:0.6rem; color:#445; letter-spacing:0.15em; }
+  .fork-height-visual { width:24px; height:80px; background:#0a1018; border:1px solid var(--border); border-radius:4px; position:relative; overflow:hidden; }
+  .fork-height-indicator { position:absolute; bottom:0; left:0; right:0; background:linear-gradient(0deg,var(--orange),var(--yellow)); transition:height 0.2s ease; box-shadow:0 0 8px var(--glow); }
+  .legend { margin-top:8px; font-size:0.58rem; color:#334; line-height:1.8; letter-spacing:0.05em; text-align:center; }
+  .legend b { color:#556; }
+  .conn-dot { width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green); animation:pulse 2s ease infinite; display:inline-block; margin-right:6px; vertical-align:middle; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .spike-logo { font-family:'Orbitron',sans-serif; font-size:0.55rem; letter-spacing:0.2em; color:#334; margin-top:4px; }
+</style>
+</head>
+<body>
+
+<h1>⚙ Forklift Control Panel</h1>
+<p class="subtitle">LEGO SPIKE PRIME · WEB BLUETOOTH</p>
+
+<button id="connect-btn" onclick="connectBluetooth()">🔵 Connect to SPIKE</button>
+
+<div class="container">
+
+  <div class="panel">
+    <div class="panel-label">🕹 Drive</div>
+    <div class="dpad">
+      <div class="key-empty"></div>
+      <button class="key-btn" id="btn-i" data-send="i">▲<span class="label">FWD</span><span class="hint">I</span></button>
+      <div class="key-empty"></div>
+      <button class="key-btn" id="btn-j" data-send="j">◀<span class="label">LEFT</span><span class="hint">J</span></button>
+      <button class="key-btn" id="btn-k" data-send="k">▼<span class="label">BACK</span><span class="hint">K</span></button>
+      <button class="key-btn" id="btn-l" data-send="l">▶<span class="label">RIGHT</span><span class="hint">L</span></button>
+    </div>
+    <div class="gauge-wrap">
+      <div class="gauge-label">MOTOR POWER</div>
+      <div class="gauge-bar"><div class="gauge-fill" id="speed-bar"></div></div>
+    </div>
+    <div class="legend"><b>I</b> Fwd &nbsp; <b>K</b> Back<br><b>J</b> Left &nbsp; <b>L</b> Right</div>
+  </div>
+
+  <div class="robot-display">
+    <svg class="forklift-svg" id="forklift-svg" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="40" cy="130" rx="20" ry="12" fill="#222" stroke="#FFD700" stroke-width="2"/>
+      <ellipse cx="120" cy="130" rx="20" ry="12" fill="#222" stroke="#FFD700" stroke-width="2"/>
+      <ellipse cx="40" cy="130" rx="10" ry="6" fill="#333"/>
+      <ellipse cx="120" cy="130" rx="10" ry="6" fill="#333"/>
+      <rect x="25" y="80" width="110" height="50" rx="6" fill="#FFB300" stroke="#FFD700" stroke-width="1.5"/>
+      <rect x="25" y="95" width="110" height="8" fill="#FF6B00" opacity="0.6"/>
+      <rect x="60" y="50" width="65" height="35" rx="5" fill="#CC8800" stroke="#FFD700" stroke-width="1.5"/>
+      <rect x="68" y="55" width="48" height="22" rx="3" fill="#001830" stroke="#FFD700" stroke-width="1"/>
+      <line x1="70" y1="57" x2="80" y2="75" stroke="rgba(255,255,255,0.15)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="75" cy="48" r="4" fill="#FFD700" stroke="#CC8800" stroke-width="1"/>
+      <circle cx="90" cy="48" r="4" fill="#FFD700" stroke="#CC8800" stroke-width="1"/>
+      <circle cx="105" cy="48" r="4" fill="#FFD700" stroke="#CC8800" stroke-width="1"/>
+      <rect x="18" y="40" width="8" height="95" rx="2" fill="#888" stroke="#aaa" stroke-width="1"/>
+      <rect x="30" y="40" width="8" height="95" rx="2" fill="#888" stroke="#aaa" stroke-width="1"/>
+      <g id="fork-group" transform="translate(0,0)">
+        <rect x="12" y="88" width="28" height="18" rx="2" fill="#555" stroke="#888" stroke-width="1"/>
+        <rect x="12" y="106" width="36" height="5" rx="2" fill="#FFD700" stroke="#CC8800" stroke-width="1"/>
+        <rect x="12" y="114" width="36" height="5" rx="2" fill="#FFD700" stroke="#CC8800" stroke-width="1"/>
+      </g>
+      <text x="70" y="113" font-family="Orbitron,sans-serif" font-size="8" fill="#000" font-weight="900" opacity="0.5">SPIKE</text>
+      <ellipse cx="28" cy="82" rx="5" ry="4" fill="#fffbe0" stroke="#FFD700" stroke-width="1"/>
+    </svg>
+
+    <div class="status-bar" id="status-bar"><span class="conn-dot"></span>NOT CONNECTED</div>
+    <div class="spike-logo">LEGO® SPIKE PRIME</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+      <div class="gauge-label">FORK HT</div>
+      <div class="fork-height-visual"><div class="fork-height-indicator" id="fork-indicator" style="height:30%"></div></div>
+      <div id="fork-pct" style="font-size:0.75rem;color:var(--yellow);">30%</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">⬆ Fork Lift</div>
+    <div class="fork-controls">
+      <button class="key-btn" id="btn-u" data-send="u" style="width:48px;height:48px;">▲<span class="label">UP</span><span class="hint">U</span></button>
+      <button class="key-btn" id="btn-o" data-send="o" style="width:48px;height:48px;">▼<span class="label">DOWN</span><span class="hint">O</span></button>
+    </div>
+    <div class="gauge-wrap" style="margin-top:8px;">
+      <div class="gauge-label">FORK POWER</div>
+      <div class="gauge-bar"><div class="gauge-fill" id="fork-bar"></div></div>
+    </div>
+    <button class="key-btn" id="btn-x" data-send="x" style="width:100%;height:38px;margin-top:8px;font-size:0.65rem;">■ STOP<span class="label">X</span></button>
+    <div class="legend"><b>U</b> Fork Up<br><b>O</b> Fork Down<br><b>X</b> E-Stop</div>
+  </div>
+
+</div>
+
+<script>
+  // ── Bluetooth state ───────────────────────────────────────
+  let txCharacteristic = null;
+  let connected = false;
+
+  // Pybricks uses Nordic UART Service to send/receive text
+  const UART_SERVICE    = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  const UART_TX_CHAR    = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // write to robot
+
+  async function connectBluetooth() {
+    const btn = document.getElementById('connect-btn');
+    try {
+      btn.textContent = '🔵 Connecting...';
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: 'Pybricks' }, { namePrefix: 'LEGO' }],
+        optionalServices: [UART_SERVICE]
+      });
+
+      const server  = await device.gatt.connect();
+      const service = await server.getPrimaryService(UART_SERVICE);
+      txCharacteristic = await service.getCharacteristic(UART_TX_CHAR);
+
+      connected = true;
+      btn.textContent = '🟢 Connected!';
+      btn.className = 'connected';
+      setStatus('● CONNECTED — READY', 'var(--green)');
+
+      device.addEventListener('gattserverdisconnected', () => {
+        connected = false;
+        txCharacteristic = null;
+        btn.textContent = '🔵 Connect to SPIKE';
+        btn.className = '';
+        setStatus('● DISCONNECTED', 'var(--red)');
+      });
+
+    } catch (err) {
+      btn.textContent = '❌ Failed — Try Again';
+      btn.className = 'error';
+      console.error(err);
+      setTimeout(() => { btn.textContent = '🔵 Connect to SPIKE'; btn.className = ''; }, 3000);
+    }
+  }
+
+  async function sendCmd(cmd) {
+    if (!connected || !txCharacteristic) return;
+    try {
+      const data = new TextEncoder().encode(cmd);
+      await txCharacteristic.writeValue(data);
+    } catch(e) { console.error('Send error:', e); }
+  }
+
+  // ── Visuals ───────────────────────────────────────────────
+  let forkHeight = 30;
+  const activeKeys = new Set();
+  const forkliftSvg   = document.getElementById('forklift-svg');
+  const forkGroup     = document.getElementById('fork-group');
+  const statusBar     = document.getElementById('status-bar');
+  const speedBar      = document.getElementById('speed-bar');
+  const forkBar       = document.getElementById('fork-bar');
+  const forkIndicator = document.getElementById('fork-indicator');
+  const forkPct       = document.getElementById('fork-pct');
+
+  const keyToBtn = { 'i':'btn-i','k':'btn-k','j':'btn-j','l':'btn-l','u':'btn-u','o':'btn-o','x':'btn-x' };
+
+  function setStatus(msg, color='var(--green)') {
+    statusBar.style.color = color;
+    statusBar.style.borderColor = color==='var(--green)' ? '#1a2a1a' : color+'44';
+    statusBar.innerHTML = `<span class="conn-dot" style="background:${color};box-shadow:0 0 8px ${color}"></span>${msg}`;
+  }
+
+  function applyVisuals() {
+    forkliftSvg.classList.remove('moving-forward','moving-back','turning-left','turning-right');
+    if (activeKeys.has('x')) { setStatus('⛔ E-STOP','var(--red)'); speedBar.style.width='0%'; forkBar.style.width='0%'; return; }
+    const fwd=activeKeys.has('i'), back=activeKeys.has('k'), left=activeKeys.has('j'), right=activeKeys.has('l');
+    const up=activeKeys.has('u'), down=activeKeys.has('o');
+    if (fwd)   forkliftSvg.classList.add('moving-forward');
+    if (back)  forkliftSvg.classList.add('moving-back');
+    if (left)  forkliftSvg.classList.add('turning-left');
+    if (right) forkliftSvg.classList.add('turning-right');
+    speedBar.style.width = (fwd||back||left||right) ? '75%' : '0%';
+    if (up)   { forkHeight=Math.min(100,forkHeight+4); forkGroup.setAttribute('transform',`translate(0,${-((forkHeight-30)*0.5)})`); }
+    if (down) { forkHeight=Math.max(0,forkHeight-4);   forkGroup.setAttribute('transform',`translate(0,${-((forkHeight-30)*0.5)})`); }
+    forkIndicator.style.height=forkHeight+'%';
+    forkPct.textContent=Math.round(forkHeight)+'%';
+    forkBar.style.width=(up||down)?'80%':'0%';
+    const parts=[];
+    if(fwd)parts.push('FWD'); if(back)parts.push('BACK');
+    if(left)parts.push('LEFT'); if(right)parts.push('RIGHT');
+    if(up)parts.push('FORK ▲'); if(down)parts.push('FORK ▼');
+    setStatus(parts.length?'▶ '+parts.join(' + '):'● CONNECTED — READY', parts.length?'var(--yellow)':'var(--green)');
+  }
+
+  // ── Keyboard ──────────────────────────────────────────────
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (!keyToBtn[k]) return;
+    e.preventDefault();
+    if (activeKeys.has(k)) return;
+    activeKeys.add(k);
+    document.getElementById(keyToBtn[k])?.classList.add('active');
+    sendCmd(k);          // send lowercase = press
+    applyVisuals();
+  });
+
+  document.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (!keyToBtn[k]) return;
+    activeKeys.delete(k);
+    document.getElementById(keyToBtn[k])?.classList.remove('active');
+    sendCmd(k.toUpperCase()); // send UPPERCASE = release
+    applyVisuals();
+  });
+
+  // ── Buttons ───────────────────────────────────────────────
+  document.querySelectorAll('.key-btn').forEach(btn => {
+    const send = btn.getAttribute('data-send');
+    const press   = () => { activeKeys.add(send); btn.classList.add('active'); sendCmd(send); applyVisuals(); };
+    const unpress = () => { activeKeys.delete(send); btn.classList.remove('active'); sendCmd(send.toUpperCase()); applyVisuals(); };
+    btn.addEventListener('mousedown',  press);
+    btn.addEventListener('mouseup',    unpress);
+    btn.addEventListener('mouseleave', unpress);
+    btn.addEventListener('touchstart', e=>{e.preventDefault();press();});
+    btn.addEventListener('touchend',   e=>{e.preventDefault();unpress();});
+  });
+
+  // Fork animation loop
+  let forkAnimating = false;
+  function forkLoop() {
+    if (activeKeys.has('u')||activeKeys.has('o')) { applyVisuals(); requestAnimationFrame(forkLoop); }
+    else forkAnimating = false;
+  }
+  document.addEventListener('keydown', e => {
+    if ((e.key.toLowerCase()==='u'||e.key.toLowerCase()==='o') && !forkAnimating) { forkAnimating=true; requestAnimationFrame(forkLoop); }
+  });
+</script>
+</body>
+</html>
